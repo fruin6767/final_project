@@ -13,4 +13,4 @@
 | 7 操作台|任务 3|frontend/console.py|按 frontend/README.md 启动并操作（A6）|已完成：标准库网页，演示故障改路（7ea635c）|
 | 8 对照实验与四张图|任务 5|results/run_experiments.py、results/plot_figures.py、results/data/、results/figures/|`python results/run_experiments.py`、`python results/plot_figures.py`|已完成：exp1–4.csv 与四张图（56aab43）|
 | 9 报告与过程记录|任务 4–8|report/REPORT.docx、docs/AI_LOG.md、docs/ACCEPTANCE.md|按 ACCEPTANCE 表逐项回读证据|已完成|
-| 10 提交与 PR|任务 9|—|推送分支；向 `jwentong/final_project` 的 main 发起一个 PR，标题 `现代交换期末-范睿恒-2024271068`|待完成：需要本人 GitHub 账号授权后推送|
+| 10 提交与 PR|任务 9|—|推送分支；向 `jwentong/final_project` 的 main 发起一个 PR，标题 `现代交换期末-范睿恒-2024271068`|已完成：fork 为 fruin6767/final_project，分支 my-switch 已推送；PR https://github.com/jwentong/final_project/pull/11（标题 `现代交换期末-范睿恒-2024271068`），机器人公开评测评论为「通过 30/30，基础功能 50.00/50」|

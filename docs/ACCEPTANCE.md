@@ -1,12 +1,12 @@
 # 验收记录
 
-环境：Windows 11，Python 3.12.15，课程仓库 `jwentong/final_project` 分支 `my-switch`。所有命令在项目根目录执行。
+环境：Windows 11，Python 3.12.15，课程仓库 `jwentong/final_project` 的 fork `fruin6767/final_project`，分支 `my-switch`，PR：https://github.com/jwentong/final_project/pull/11 。所有命令在项目根目录执行。
 
 ## 验收条件逐项核对
 
 |场景|预期|实际|命令及证据路径|提交编号|
 |---|---|---|---|---|
-|A1 公开用例|`通过 30/30`|`通过 30/30，基础功能 50.00/50`|`python run_public_tests.py`|ac1084b|
+|A1 公开用例|`通过 30/30`|本地 `通过 30/30，基础功能 50.00/50`；GitHub 机器人（Docker，python:3.12-slim）对提交 0346d522 的评论同为「通过 30/30，基础功能 50.00/50」|`python run_public_tests.py`；PR #11 的机器人评论|ac1084b|
 |A2 基准模式与课堂参考值一致（H8，种子 42）|random 93.5% / 5.93；round_robin 90.67% / 5.94；least_load 93.5% / 5.49|random 0.935 / 5.932；round_robin 0.9067 / 5.945；least_load 0.935 / 5.487，全部一致|`python demo.py --group 8 --size 600 --seed 42`|ac1084b|
 |A3 custom 在 8 类场景无协议错误|0 次非法调度 / 非法终态 / 未处理回执|8 类 × 10 个种子（42、1–9）全部 0 次协议错误|`python results/evaluate.py`；原始数据 `results/data/evaluate_10seeds.json`|ac1084b、56aab43|
 |A4 custom 的 P 不低于三种基准策略|每类场景 custom 均值最高|10 个种子均值：H1 3.555、H2 3.550、H3 3.478、H4 2.314、H5 3.185、H6 3.556、H7 3.423、H8 3.397，合计 27.46；各类最佳基准合计 24.32|`results/data/evaluate_10seeds.txt`|56aab43|
