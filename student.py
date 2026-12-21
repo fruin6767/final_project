@@ -22,7 +22,7 @@ FAILED = (EXPIRED, REJECTED, CANCELLED)
 
 class _Task:
     __slots__ = ("id", "skill", "deadline", "deps", "target", "arrival", "state", "node",
-                 "finish")
+                 "finish", "queued")
 
     def __init__(self, spec, now):
         self.id = spec["id"]
@@ -34,6 +34,7 @@ class _Task:
         self.state = WAITING
         self.node = None
         self.finish = None
+        self.queued = 0       # 最近一次进入等待队列的序号
 
 
 class _Node:
@@ -58,7 +59,6 @@ class Switch:
     # ---- custom 策略参数（取值由 results/run_experiments.py 的对照实验确定）----
     TAU = 15.0          # 紧迫度时间常数（仿真秒）：有效截止越近，越优先派发
     CHAIN_BONUS = 0.5   # 该节点无法让后继任务也按时完成时，紧迫度加成的保留比例
-    N_SCALE = 1.0       # 请求总数估计 = 已到达请求数 × N_SCALE
     S_PRIOR = 10.0      # 成功数先验：控制成本项在运行早期的强度
     T_PRIOR = 20.0      # 在线时长先验（秒）：运行初期用它估计容量时间，使公平项从第一批任务起生效
     LAT_DAMP = 1.0      # 时延项乘以 (1 - LAT_DAMP · risk)，见 _schedule_custom
@@ -82,6 +82,7 @@ class Switch:
         self.now = 0
         self.cost_total = 0
         self.n_requests = 0
+        self.seq = 0
 
     # ------------------------------------------------------------------ 对外接口
     def step(self, event):
@@ -166,7 +167,7 @@ class Switch:
             node.busy -= 1
             task.node = None
             task.state = WAITING
-            self.waiting[tid] = task            # 回到等待队列末尾，允许立即改路
+            self._enqueue(task)                # 回到等待队列末尾，允许立即改路
 
     def _discover(self, event):
         skill, target = event.get("skill"), event.get("target")
@@ -194,7 +195,13 @@ class Switch:
             task.state = REJECTED              # 无路由，或前驱已失败
             actions.append(["reject", tid])
         else:
-            self.waiting[tid] = task
+            self._enqueue(task)
+
+    def _enqueue(self, task):
+        """进入等待队列末尾；记录入队序号，作为 custom 平局时先到先服务的依据。"""
+        self.seq += 1
+        task.queued = self.seq
+        self.waiting[task.id] = task
 
     def _done(self, tid, agent, actions):
         task = self.tasks.get(tid)
@@ -262,7 +269,7 @@ class Switch:
         if task.target is not None:
             n = self.nodes.get(task.target)
             return [n] if n is not None and task.skill in n.skills else []
-        return [self.nodes[i] for i in self.by_skill.get(task.skill, ())]
+        return [self.nodes[i] for i in sorted(self.by_skill.get(task.skill, ()))]
 
     def _eligible(self, task):
         """有空闲并发位、能力匹配且满足 target 的在线节点。"""
@@ -318,7 +325,7 @@ class Switch:
     def _pool_view(self, skill, pending):
         """同能力组各节点的投影利用率（已累积占用 + 运行中任务的剩余占用）。"""
         xs = {}
-        for i in self.by_skill.get(skill, ()):
+        for i in sorted(self.by_skill.get(skill, ())):
             n = self.nodes[i]
             denom = self._denom(n)
             xs[i] = (n.busy_time + pending.get(i, 0.0)) / denom if denom > 0 else 0.0
@@ -334,11 +341,11 @@ class Switch:
           公平  W_FAIR · 0.15 · ΔJ     把任务放到该节点后，同能力组 Jain 指数的变化
           成本  W_COST · 0.20 · Δmin(1, 4/C)
           按时  W_URG  · 0.40 / N · risk · chain，risk = exp(-(有效截止 - now) / TAU)
-        N 为请求总数的估计。时延项按 (1 - risk) 衰减：任务越紧迫，节点选择越接近
+        N 为请求总数的在线估计。时延项按 (1 - risk) 衰减：任务越紧迫，节点选择越接近
         "能按时完成即可"，避免快节点被允许时长短但并不紧迫的任务占用而让紧迫任务超时。
         """
         memo = {}
-        n_est = max(1.0, self.n_requests * self.N_SCALE)
+        n_est = float(max(1, self.n_requests))      # 请求总数的在线估计
         cost_k = self.cost_total + self._mean_cost() * self.S_PRIOR
         succ = len(self.completed) + self.S_PRIOR
         cost_term = min(1.0, 4.0 * succ / cost_k)
@@ -373,8 +380,9 @@ class Switch:
                     key -= self.W_COST * 0.20 * (min(1.0, 4.0 / c1) - cost_term)
                     chain = 1.0 if now + n.delay < eff else self.CHAIN_BONUS
                     key -= self.W_URG * 0.40 / n_est * risk * chain
-                    if best is None or key < best[0]:
-                        best = (key, task, n)
+                    rank = (key, task.queued, task.id, n.id)   # 平局时先到先服务，再按编号
+                    if best is None or rank < best[0]:
+                        best = (rank, task, n)
             if best is None:
                 return
             self._start(best[1], best[2], now, actions)
