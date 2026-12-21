@@ -103,13 +103,13 @@ def main():
     os.makedirs(FIG, exist_ok=True)
     paths = []
     paths.append(line_chart("exp1.csv", "arrival_rate", ["rate"], "到达率（请求 / 秒）", "按时完成率（%）",
-                            "图 1  到达率与按时完成率（H1 业务，200 请求，5 个种子均值）",
+                            "到达率与按时完成率（H1 业务，200 请求，5 个种子均值）",
                             "fig1_arrival_rate_vs_on_time.png"))
     paths.append(line_chart("exp2.csv", "nodes", ["raw_latency", "rate"], "节点数量（个）",
-                            "平均服务时延（秒）", "图 2  节点数量与平均服务时延（实线；虚线为右轴成功率）",
+                            "平均服务时延（秒）", "节点数量与平均服务时延（实线为时延，虚线为右轴成功率）",
                             "fig2_nodes_vs_latency.png", percent=False, extra="按时完成率（%）", xticks=True))
     paths.append(line_chart("exp3.csv", "ratio", ["rate"], "故障节点比例（%）", "完成率（%）",
-                            "图 3  故障节点比例与完成率（第 30 秒下线，保持离线）",
+                            "故障节点比例与完成率（第 30 秒下线并保持离线）",
                             "fig3_failure_ratio_vs_completion.png", xmul=100, xticks=True))
     p4, means = bar_chart()
     paths.append(p4)

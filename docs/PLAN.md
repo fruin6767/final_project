@@ -5,12 +5,12 @@
 |任务|前置条件|实现文件|验收命令|完成情况|
 |---|---|---|---|---|
 | 1 跑通基准演示与初始测试|Python 3.12、Git、克隆课程仓库|—|`python demo.py --baseline`；`python run_public_tests.py`（初始 0/30）|已完成：2026-12-21 基准演示三种策略均为 87.5%；初始公开测试 0/30|
-| 2 编写规格与计划|任务 1|docs/SPEC.md、docs/PLAN.md|阅读并逐条核对协议 PROTOCOL.md|已完成：SPEC 列出事件、状态、动作次序、边界条件与验收条件 A1–A6|
-| 3 实现协议层与四种基准策略|任务 2|student.py|`python run_public_tests.py` → 30/30（A1）|待完成|
-| 4 对照课堂参考数据|任务 3|—|`python demo.py --group 8 --size 600 --seed 42`，核对 A2|待完成|
-| 5 实现并调优 custom 策略|任务 3|student.py、results/|`python results/run_experiments.py`，核对 A3、A4|待完成|
-| 6 自拟测试|任务 3、5|student_tests/|`python student_tests/run_tests.py`（A5），保留两组先失败后通过的记录|待完成|
-| 7 操作台|任务 3|frontend/|按 frontend/README.md 启动并操作（A6）|待完成|
-| 8 对照实验与四张图|任务 5|results/|`python results/run_experiments.py`、`python results/plot_figures.py`，检查原始数据与图|待完成|
-| 9 报告与过程记录|任务 4–8|report/REPORT.docx、docs/AI_LOG.md、docs/ACCEPTANCE.md|按 ACCEPTANCE 表逐项回读证据|待完成|
-| 10 提交与 PR|任务 9|—|推送分支；向 `jwentong/final_project` 的 main 发起一个 PR，标题 `现代交换期末-范睿恒-2024271068`|待完成|
+| 2 编写规格与计划|任务 1|docs/SPEC.md、docs/PLAN.md|阅读并逐条核对协议 PROTOCOL.md|已完成：SPEC 列出事件、状态、动作次序、边界条件与验收条件 A1–A6（1c06615）|
+| 3 实现协议层与四种基准策略|任务 2|student.py|`python run_public_tests.py` → 30/30（A1）|已完成：30/30（ac1084b）|
+| 4 对照课堂参考数据|任务 3|—|`python demo.py --group 8 --size 600 --seed 42`，核对 A2|已完成：三种基准策略的完成率与成本与课堂参考值完全一致|
+| 5 实现并调优 custom 策略|任务 3|student.py、results/evaluate.py|`python results/evaluate.py`，核对 A3、A4|已完成：8 类 × 10 种子无协议错误，custom 合计 27.46 分，最佳基准 24.32 分|
+| 6 自拟测试|任务 3、5|student_tests/run_tests.py、student_tests/regress.py|`python student_tests/run_tests.py`（A5），`python student_tests/regress.py`|已完成：23 个测试通过；三个变体失败、正式代码通过（cc21c98）|
+| 7 操作台|任务 3|frontend/console.py|按 frontend/README.md 启动并操作（A6）|已完成：标准库网页，演示故障改路（7ea635c）|
+| 8 对照实验与四张图|任务 5|results/run_experiments.py、results/plot_figures.py、results/data/、results/figures/|`python results/run_experiments.py`、`python results/plot_figures.py`|已完成：exp1–4.csv 与四张图（56aab43）|
+| 9 报告与过程记录|任务 4–8|report/REPORT.docx、docs/AI_LOG.md、docs/ACCEPTANCE.md|按 ACCEPTANCE 表逐项回读证据|已完成|
+| 10 提交与 PR|任务 9|—|推送分支；向 `jwentong/final_project` 的 main 发起一个 PR，标题 `现代交换期末-范睿恒-2024271068`|待完成：需要本人 GitHub 账号授权后推送|
