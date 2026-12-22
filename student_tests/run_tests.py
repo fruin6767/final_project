@@ -235,8 +235,91 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(actions[2], [["expire", "x"]])
         self.assertEqual(actions[3], [["reject", "y"]])
 
+    def test_release_wakes_other_skill_on_shared_node(self):
+        """多能力节点释放唯一的并发位后，另一能力的等待任务也应立即获调度。"""
+        actions, switch = drive([
+            register(agent("A", ["math", "code"], delay=2)),
+            request(task("x", "math")), request(task("y", "code")),
+            event("done", 2, id="x", agent="A"),
+        ])
+        self.assertEqual(actions[2], [])
+        self.assertEqual(actions[3], [["result", "x"], ["start", "y", "A"]])
+        self.assertEqual(switch.snapshot()["waiting"], [])
+
+    def test_last_predecessor_wakes_join_on_idle_node(self):
+        """汇合节点一直空闲，最后一个异能力前驱完成时才触发派发。"""
+        actions, switch = drive([
+            register(agent("A", ["math"], delay=1)),
+            register(agent("B", ["code"], delay=2)),
+            register(agent("C", ["review"])),
+            request(task("x", "math")), request(task("y", "code")),
+            request(task("join", "review", deps=["x", "y"])),
+            event("done", 1, id="x", agent="A"),
+            event("done", 2, id="y", agent="B"),
+        ])
+        self.assertEqual(actions[5:], [[], [["result", "x"]],
+                                       [["result", "y"], ["start", "join", "C"]]])
+        self.assertEqual(switch.snapshot()["active"], {"join": "C"})
+
+    def test_cancel_and_expiry_remove_only_due_waiters(self):
+        """取消最早到期项，再插入更早的截止时间，核对到期动作和剩余队列顺序。"""
+        actions, switch = drive([
+            register(agent("A", delay=8)), request(task("run")),
+            request(task("skip", deadline=2)), request(task("live")),
+            request(task("late", deadline=6)), event("cancel", 1, id="skip"),
+            event("tick", 2), request(task("early", deadline=4), 3),
+            event("tick", 4), event("snapshot", 4), event("tick", 6),
+            event("done", 8, id="run", agent="A"),
+        ])
+        self.assertEqual(actions[5:9], [[["cancelled", "skip"]], [], [], [["expire", "early"]]])
+        self.assertEqual(actions[9]["waiting"], ["live", "late"])
+        self.assertEqual(actions[10], [["expire", "late"]])
+        self.assertEqual(actions[11], [["result", "run"], ["start", "live", "A"]])
+        self.assertEqual(switch.snapshot()["waiting"], [])
+
+    def test_reregistration_updates_waiting_routes(self):
+        """节点改能力时保留在途任务，恢复能力时立即派发原队列内的指定目标请求。"""
+        actions, switch = drive([
+            register(agent("A", ["math"], delay=2)), request(task("x")),
+            request(task("y", target="A")),
+            register(agent("A", ["code"], capacity=2), 1),
+            event("done", 2, id="x", agent="A"),
+            register(agent("A", ["math", "code"]), 3),
+        ])
+        self.assertEqual(actions[2:], [[], [], [["result", "x"]], [["start", "y", "A"]]])
+        self.assertEqual(switch.snapshot()["active"], {"y": "A"})
+
 
 class StrategyTests(unittest.TestCase):
+    def test_last_slot_strict_deadline_and_recheck(self):
+        """t=2 到最大截止 12 只剩 4 次交付，不能把正好在 12 完成的一次算进去。"""
+        events = [register(agent("A", delay=2)), request(task("first"))]
+        events += [request(task(str(d), deadline=d)) for d in range(5, 13)]
+        events += [event("done", 2, id="first", agent="A"),
+                   register(agent("B", delay=1), 2)]
+        actions, sw = drive(events)
+        self.assertEqual(actions[-2], [["result", "first"], ["start", "9", "A"]])
+        self.assertEqual(actions[-1], [["start", "5", "B"]])
+        self.assertEqual(sw.snapshot()["waiting"], ["6", "7", "8", "10", "11", "12"])
+
+    def test_last_slot_honours_target(self):
+        """即使指定任务更紧迫，也不能借用其他节点的空位。"""
+        actions, sw = drive([
+            register(agent("A", delay=2)), register(agent("B", delay=1)),
+            request(task("a", target="A")), request(task("b", target="B")),
+            request(task("pinned", deadline=5, target="A")), request(task("free")),
+            event("done", 1, id="b", agent="B"),
+        ])
+        self.assertEqual(actions[-1], [["result", "b"], ["start", "free", "B"]])
+        self.assertEqual(sw.snapshot()["waiting"], ["pinned"])
+
+    def test_custom_zero_cost_queue(self):
+        """所有节点免费时，首次选路和队列补位均不应出现除零。"""
+        events = [register(agent("A", cost=0)), request(task("x")), request(task("y"))]
+        m = simulate(in_process("custom"), events, "custom")
+        self.assertEqual(m["rate"], 1.0)
+        self.assertEqual(m["cost"], 0)
+
     def test_custom_never_pays_for_a_task_that_cannot_finish_in_time(self):
         """节点时延 5、截止 4：custom 不得派发，仿真器记录的派发费用应为 0。"""
         events = [register(agent("A", delay=5, cost=7)), request(task("x", deadline=4))]
@@ -350,7 +433,7 @@ def score(m):
     if not m["rate"]:
         return 0.0
     return 0.40 * m["rate"] + 0.25 * (1 - m["latency"]) + m["rate"] * (
-        0.20 * min(1.0, 4.0 / m["cost"]) + 0.15 * m["fairness"])
+        0.20 * (min(1.0, 4.0 / m["cost"]) if m["cost"] else 1.0) + 0.15 * m["fairness"])
 
 
 if __name__ == "__main__":

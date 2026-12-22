@@ -138,7 +138,8 @@ class Console:
         fair = sum(js) / len(js) if js else 1.0
         p = 0.0
         if rate:
-            p = 0.40 * rate + 0.25 * (1 - latency) + rate * (0.20 * min(1.0, 4.0 / cost) + 0.15 * fair)
+            cost_term = min(1.0, 4.0 / cost) if cost else 1.0
+            p = 0.40 * rate + 0.25 * (1 - latency) + rate * (0.20 * cost_term + 0.15 * fair)
         return dict(rate=rate, latency=latency, cost=cost, fairness=fair, P=p, total=n,
                     done=len(done), cost_total=self.cost)
 

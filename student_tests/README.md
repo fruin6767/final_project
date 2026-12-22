@@ -3,7 +3,7 @@
 ## 运行方法（在项目根目录，Python 3.12）
 
 ~~~bash
-python student_tests/run_tests.py     # 23 个自拟测试
+python student_tests/run_tests.py     # 30 个自拟测试
 python student_tests/regress.py       # 先失败后通过的回归证据
 ~~~
 
@@ -27,6 +27,13 @@ python student_tests/regress.py       # 先失败后通过的回归证据
 | 协议边界 | no_match_rejects_and_offline_target_task_waits | 无匹配立即拒绝；指定节点离线时任务回到队列末尾等待恢复 |
 | 协议边界 | request_that_is_already_expired_and_cancel_of_unknown_task | 到达即到期的请求返回 `expire`；取消/下线未知对象返回 `[]` |
 | 协议边界 | depends_on_failed_predecessor_is_rejected_on_arrival | 前驱已失败的后继任务到达时即被拒绝 |
+| 协议边界 | release_wakes_other_skill_on_shared_node | 释放多能力节点后立即调度另一能力的排队任务 |
+| 协议边界 | last_predecessor_wakes_join_on_idle_node | 最后一个前驱完成时唤醒其他能力组上的汇合任务 |
+| 协议边界 | cancel_and_expiry_remove_only_due_waiters | 取消、插入更早的截止时间和分批到期后，剩余队列顺序正确 |
+| 协议边界 | reregistration_updates_waiting_routes | 指定节点变更能力后不再匹配，恢复能力时立即调度 |
+| 策略 | custom_zero_cost_queue | 零费用节点连续处理两个任务，按时完成率为 100%，单位成本为 0 |
+| 策略 | last_slot_strict_deadline_and_recheck | 只统计能严格早于截止时刻完成的并发位，新增节点后重新考虑早截止请求 |
+| 策略 | last_slot_honours_target | 争用最后一个空位时仍遵守指定节点约束 |
 | 策略 | custom_never_pays_for_a_task_that_cannot_finish_in_time | 仿真器记录的派发费用为 0 |
 | 策略 | custom_splits_simultaneous_tasks_over_identical_nodes | 同一时刻的两个任务分散到两个相同节点 |
 | 策略 | custom_keeps_fast_node_for_urgent_task | 快节点空出时先给只有在它上面才能按时完成的紧迫任务 |

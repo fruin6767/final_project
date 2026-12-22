@@ -92,14 +92,15 @@ def nodes_for(count, seed=7):
 
 def experiment1():
     rows = []
-    base = business(42, 200)
-    span = max(e["time"] for e in base)
     for factor in SCALES:
         for mode in STRATEGIES:
             for seed in SEEDS:
                 events = scale_arrivals(business(seed, 200), factor)
                 m = measure(events, mode)
-                rows.append(dict(scale=factor, arrival_rate=round(200 / (span / factor), 4), mode=mode, seed=seed,
+                arrivals = [e["time"] for e in events if e["type"] == "request"]
+                # 从仿真时刻 0 量到该种子的最后一次到达，不能复用其他种子的跨度。
+                rate = len(arrivals) / max(arrivals)
+                rows.append(dict(scale=factor, arrival_rate=rate, mode=mode, seed=seed,
                                  **{k: m[k] for k in ("rate", "latency", "cost", "fairness", "P")}))
     return rows, ("scale", "arrival_rate", "mode", "seed", "rate", "latency", "cost", "fairness", "P")
 

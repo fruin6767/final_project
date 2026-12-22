@@ -20,7 +20,7 @@ FIG = os.path.join(HERE, "figures")
 LABEL = {"random": "随机 random", "round_robin": "轮询 round_robin",
          "least_load": "最小负载 least_load", "custom": "自主策略 custom"}
 STYLE = {"random": ("o", "#6366f1"), "round_robin": ("s", "#f59e0b"),
-         "least_load": ("^", "#10b981"), "custom": ("D", "#0f766e")}
+         "least_load": ("^", "#3885bb"), "custom": ("D", "#006a53")}
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
@@ -41,13 +41,14 @@ def load(name, key, values):
     return {mode: sorted(points) for mode, points in out.items()}
 
 
-def line_chart(name, key, values, xlabel, ylabel, title, fname, percent=True, extra=None, xmul=1.0, xticks=False):
-    data = load(name, key, values)
+def line_chart(name, key, values, xlabel, ylabel, title, fname, percent=True, extra=None,
+               xmul=1.0, xticks=False, mean_x=None):
+    data = load(name, key, values + ([mean_x] if mean_x else []))
     fig, ax = plt.subplots(figsize=(7, 4.2), dpi=160)
     ax2 = ax.twinx() if extra else None
     for mode in ("random", "round_robin", "least_load", "custom"):
         marker, color = STYLE[mode]
-        xs = [p[0] * xmul for p in data[mode]]
+        xs = [(p[1][-1] if mean_x else p[0]) * xmul for p in data[mode]]
         ys = [p[1][0] * (100 if percent else 1) for p in data[mode]]
         ax.plot(xs, ys, marker=marker, color=color, label=LABEL[mode], linewidth=1.8, markersize=5)
         if extra:
@@ -65,7 +66,8 @@ def line_chart(name, key, values, xlabel, ylabel, title, fname, percent=True, ex
         ax.set_ylim(min(90, min(p[1][0] * 100 for m in data for p in data[m]) - 1), 101)
     if xticks:
         ax.set_xticks([p[0] * xmul for p in data["custom"]])
-    ax.legend(loc="lower left" if extra else "lower left", fontsize=9)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.19), ncol=4,
+              fontsize=8, handlelength=1.6, columnspacing=1.2, frameon=False)
     fig.tight_layout()
     path = os.path.join(FIG, fname)
     fig.savefig(path)
@@ -102,9 +104,9 @@ def bar_chart():
 def main():
     os.makedirs(FIG, exist_ok=True)
     paths = []
-    paths.append(line_chart("exp1.csv", "arrival_rate", ["rate"], "到达率（请求 / 秒）", "按时完成率（%）",
+    paths.append(line_chart("exp1.csv", "scale", ["rate"], "平均到达率（请求 / 秒）", "按时完成率（%）",
                             "到达率与按时完成率（H1 业务，200 请求，5 个种子均值）",
-                            "fig1_arrival_rate_vs_on_time.png"))
+                            "fig1_arrival_rate_vs_on_time.png", mean_x="arrival_rate"))
     paths.append(line_chart("exp2.csv", "nodes", ["raw_latency", "rate"], "节点数量（个）",
                             "平均服务时延（秒）", "节点数量与平均服务时延（实线为时延，虚线为右轴成功率）",
                             "fig2_nodes_vs_latency.png", percent=False, extra="按时完成率（%）", xticks=True))

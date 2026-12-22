@@ -26,7 +26,7 @@ VARIANTS = [
       "        if task is None or task.state != RUNNING:"),
      ["ProtocolTests.test_stale_receipt_after_reroute_is_ignored_and_delivery_is_single"]),
     ("缺陷 B：利用率只统计已累积占用，看不到同一时刻刚派发的任务",
-     ("            xs[i] = (n.busy_time + pending.get(i, 0.0)) / denom if denom > 0 else 0.0",
+     ("            xs[i] = (n.busy_time + pending) / denom if denom > 0 else 0.0",
       "            xs[i] = n.busy_time / denom if denom > 0 else 0.0"),
      ["StrategyTests.test_custom_splits_simultaneous_tasks_over_identical_nodes"]),
 ]

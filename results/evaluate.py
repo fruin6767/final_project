@@ -46,7 +46,7 @@ def score(m):
     if not m or not m.get("rate"):
         return 0.0, 0.0
     p = 0.40 * m["rate"] + 0.25 * (1 - m["latency"]) + m["rate"] * (
-        0.20 * min(1.0, 4.0 / m["cost"]) + 0.15 * m["fairness"])
+        0.20 * (min(1.0, 4.0 / m["cost"]) if m["cost"] else 1.0) + 0.15 * m["fairness"])
     return p, 1.5 + 2.25 * p
 
 
