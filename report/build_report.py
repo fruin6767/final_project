@@ -270,6 +270,63 @@ def figure(doc, path, caption, width=13):
     para(doc, caption, size=9.5, align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, space_after=4)
 
 
+def iteration_summary(doc, pairs):
+    records = read_csv("iterations.csv")
+    stages = ("original", "first", "optimized")
+    index = {(int(r["group"]), int(r["seed"]), r["variant"]): r for r in records}
+    expected = {(g, s, v) for g in GROUPS for s in (*DEFAULT, *EXTRA) for v in stages}
+    if set(index) != expected or len(records) != len(expected):
+        raise ValueError("三版对照数据不完整或重复")
+    for row in pairs:
+        other = index[int(row["group"]), int(row["seed"]), row["version"]]
+        if abs(float(row["score"]) - float(other["score"])) > 1e-8:
+            raise ValueError("两轮实验的同版得分不一致")
+
+    def total(stage, seeds, field, groups=GROUPS):
+        return sum(float(index[g, s, stage][field]) for g in groups for s in seeds)
+
+    heading(doc, "3.7  两次优化各带来了什么变化", 2, page=True)
+    para(doc, "为了区分两轮修改的贡献，我保留了第一次优化的中间版本，再让三个版本处理相同的事件。"
+              "每组轮换运行顺序，共执行 480 次仿真。表 3-2 和表 3-3 来自这次单独计时，"
+              "与表 3-1 的原版和最终版得分逐组一致。因机器负载会变化，耗时只在同一轮内比较。")
+    rows = []
+    for name, v in zip(("原版", "第一次优化", "第二次优化"), stages):
+        row = [name]
+        for seeds in (DEFAULT, EXTRA):
+            row.extend([f"{total(v, seeds, 'score') / len(seeds):.3f}", f"{total(v, seeds, 'secs'):.2f}"])
+        rows.append(row)
+    table(doc, ["版本", "默认组得分", "耗时 / 秒", "复测组得分", "耗时 / 秒"], rows,
+          widths=[3.4, 3.2, 3.0, 3.2, 3.0], caption="表 3-2  三个版本的同输入比较（每批 80 组，满分 30 分）")
+    for label, before, after, explanation in [
+        ("第一次优化", "original", "first", "先判断哪些能力有新空位或新请求，再为同一能力的任务共享候选节点和评分。"
+         "对可能拖慢汇合的根任务和分支，提高快速节点的优先级。"),
+        ("第二次优化", "first", "optimized", "按能力分别保存等待队列，按节点记录运行任务。"
+         "当独立任务争用最后一个空位时，按每个并发位的实际预计释放时间估算剩余服务次数，减少重复评分。")]:
+        gain = (total(after, DEFAULT, "score") - total(before, DEFAULT, "score")) / len(DEFAULT)
+        saving = 1 - total(after, DEFAULT, "secs") / total(before, DEFAULT, "secs")
+        para(doc, f"{label}在默认组上增加了 {gain:.3f} 分，仿真耗时减少 {saving:.1%}。{explanation}")
+    rows = []
+    for g, title, field, fmt in [(4, "H4 热点耗时 / 秒", "secs", ".3f"),
+                                 (5, "H5 高负载耗时 / 秒", "secs", ".3f"),
+                                 (7, "H7 并行汇合按时率", "rate", ".3%"),
+                                 (2, "H2 单位成功成本", "cost", ".3f"),
+                                 (2, "H2 公平指数", "fairness", ".3f")]:
+        divisor = 1 if field == "secs" else len(DEFAULT)
+        rows.append([title] + [format(total(v, DEFAULT, field, [g]) / divisor, fmt) for v in stages])
+    table(doc, ["指标", "原版", "第一次优化", "第二次优化"], rows,
+          widths=[5.5, 3.1, 3.6, 3.6], caption="表 3-3  默认组分场景结果（耗时为十组之和，其余为均值）")
+    para(doc, "第一轮贡献了大部分分数增量。第二轮在高负载下仍能明显缩短程序运行时间，但这并不意味着"
+              "每个请求都能更快完成。H2 的成本持续下降，节点使用也更不均衡。如果业务要求均匀分摊负载，"
+              "需要重新权衡这两项指标。")
+    heading(doc, "3.8  一个反例：按时完成数相同，费用相差四倍", 2)
+    para(doc, "重置操作台，使用默认节点，同时发送 8 个 math 请求，允许时长设为 4 秒。"
+              "静态策略和自主策略都只按时完成 1 个请求，但派发总费用分别为 24 和 6。"
+              "A 的时延为 2 秒，第二次执行恰好在第 4 秒完成。D 也需要 4 秒，B 需要 5 秒。"
+              "协议要求在截止时刻之前交付，只有 A 的首次执行有效。自主策略跳过必然超时的派发，节省了 75% 的费用。")
+    para(doc, "三版逐组记录见 results/data/iterations.csv。第一次优化为开发中间版本，表中保留其历史实测数据。",
+         size=9.5, indent=False)
+
+
 def build():
     scores, totals, ref, pairs = load_results()
     best = max(MODES[:-1], key=totals.get)
@@ -427,6 +484,7 @@ def build():
               f"公平指数也从 {h2[0]['fairness']:.3f} 变为 {h2[1]['fairness']:.3f}。"
               "如果需要各节点更均匀地承担负载，就要提高公平项的权重，并重新检查成本变化。")
 
+    iteration_summary(doc, pairs)
     heading(doc, "4  对照实验", 1, page=True)
     heading(doc, "4.1  实验设置", 2)
     para(doc, f"实验使用 Python {params['python']} 和课程仿真器。每个配置采用种子 42 至 46，"
