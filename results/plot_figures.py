@@ -1,125 +1,90 @@
-"""读取 results/data/*.csv，绘制任务书要求的四张对照图到 results/figures/。
-
-运行（在项目根目录；绘图需要 matplotlib，交换机与实验脚本本身只依赖标准库）：
-    python results/plot_figures.py
-每张图都标明横轴、纵轴、单位与图例；数据来自 run_experiments.py 的原始记录。
-"""
+"""从四组实验的逐次记录生成报告插图。"""
 import csv
-import os
-import sys
-from collections import defaultdict
+from pathlib import Path
+from statistics import mean
 
 import matplotlib
-
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data")
-FIG = os.path.join(HERE, "figures")
-LABEL = {"random": "随机 random", "round_robin": "轮询 round_robin",
-         "least_load": "最小负载 least_load", "custom": "自主策略 custom"}
-STYLE = {"random": ("o", "#6366f1"), "round_robin": ("s", "#f59e0b"),
-         "least_load": ("^", "#3885bb"), "custom": ("D", "#006a53")}
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "DejaVu Sans"]
-plt.rcParams["axes.unicode_minus"] = False
-
-
-def load(name, key, values):
-    """按 (mode, key) 聚合多个种子的均值；返回 {mode: ([x...], [mean(values)...])}。"""
-    rows = list(csv.DictReader(open(os.path.join(DATA, name), encoding="utf-8")))
-    buckets = defaultdict(list)
-    for r in rows:
-        buckets[(r["mode"], float(r[key]))].append([float(r[v]) if r[v] != "" else None for v in values])
-    out = {}
-    for (mode, x), items in buckets.items():
-        cols = []
-        for i in range(len(values)):
-            col = [it[i] for it in items if it[i] is not None]
-            cols.append(sum(col) / len(col) if col else None)
-        out.setdefault(mode, []).append((x, cols))
-    return {mode: sorted(points) for mode, points in out.items()}
+ROOT = Path(__file__).resolve().parent
+FIG = ROOT / "figures"
+COLORS = {"random": "#536DA4", "round_robin": "#C65A17", "least_load": "#825497", "custom": "#006D68"}
+plt.rcParams.update({"font.sans-serif": ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "DejaVu Sans"],
+                     "axes.unicode_minus": False, "font.size": 11, "text.color": "#193550",
+                     "axes.labelcolor": "#193550", "xtick.color": "#334D64", "ytick.color": "#334D64",
+                     "axes.spines.top": False, "axes.spines.right": False, "axes.spines.left": False,
+                     "axes.edgecolor": "#ABBCC7", "xtick.major.size": 0, "ytick.major.size": 0})
 
 
-def line_chart(name, key, values, xlabel, ylabel, title, fname, percent=True, extra=None,
-               xmul=1.0, xticks=False, mean_x=None):
-    data = load(name, key, values + ([mean_x] if mean_x else []))
-    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=160)
-    ax2 = ax.twinx() if extra else None
-    for mode in ("random", "round_robin", "least_load", "custom"):
-        marker, color = STYLE[mode]
-        xs = [(p[1][-1] if mean_x else p[0]) * xmul for p in data[mode]]
-        ys = [p[1][0] * (100 if percent else 1) for p in data[mode]]
-        ax.plot(xs, ys, marker=marker, color=color, label=LABEL[mode], linewidth=1.8, markersize=5)
-        if extra:
-            ax2.plot(xs, [p[1][1] * 100 for p in data[mode]], marker=marker, color=color,
-                     linewidth=1, markersize=4, linestyle="--", alpha=0.7)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel(ylabel)
-    ax.set_title(title)
-    ax.grid(True, alpha=0.3)
-    if extra:
-        ax2.set_ylabel(extra)
-        ax2.set_ylim(0, 105)
-        ax.set_ylim(0, max(p[1][0] for m in data for p in data[m]) * 1.25)
+def records(i):
+    with (ROOT / "data" / f"exp{i}.csv").open(encoding="utf-8-sig", newline="") as source:
+        return list(csv.DictReader(source))
+
+
+def line(i, key, xlabel, name):
+    data = records(i)
+    groups = sorted(set(float(r[key]) for r in data))
+    xs = [mean(float(r["arrival_rate"]) for r in data if float(r[key]) == x) if i == 1
+          else x * 100 if i == 3 else x for x in groups]
+    fields = ["raw_latency", "rate"] if i == 2 else ["rate"]
+    fig, grid = plt.subplots(len(fields), 1, sharex=True, squeeze=False, figsize=(8, 4.1 if i == 2 else 3.45))
+    for ax, field in zip(grid[:, 0], fields):
+        ax.grid(axis="y", color="#DBE4E9")
+        ax.set_axisbelow(True)
+        for (mode, color), marker, style in zip(COLORS.items(), "os^D", ["--", ":", "-.", "-"]):
+            ys = [mean(float(r[field]) for r in data if float(r[key]) == g and r["mode"] == mode)
+                  * (100 if field == "rate" else 1) for g in groups]
+            ax.plot(xs, ys, label=mode, color=color, marker=marker, ls=style, markersize=6,
+                    markerfacecolor=color if mode=="custom" else "white", lw=2.5 if mode=="custom" else 1.8)
+            if mode == "custom" and i != 2:
+                for j in [-2,-1]:
+                    offset = (-5, 8) if i == 1 and j == -2 else (0, 16)
+                    ax.annotate(f"{ys[j]:.1f}%", (xs[j],ys[j]), xytext=offset, textcoords="offset points",
+                                ha="right" if offset[0] else "center", weight="bold", color=color,
+                                bbox=dict(facecolor="white", edgecolor="none", pad=0.3))
+        ax.set_ylabel("平均时延（秒）" if field=="raw_latency" else "按时完成率（%）")
+        if i==2:
+            ax.set_ylabel("时延（秒）" if field=="raw_latency" else "完成率（%）")
+            ax.set_yticks([3, 5, 7] if field=="raw_latency" else [40,70,100])
+            ax.set_ylim((2,7.3) if field=="raw_latency" else (34,108))
+        else:
+            ax.set_ylim((90,101.8) if i==1 else (37,106))
+    if i==1:
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(xs, [f"{x:.2f}" for x in xs])
     else:
-        ax.set_ylim(min(90, min(p[1][0] * 100 for m in data for p in data[m]) - 1), 101)
-    if xticks:
-        ax.set_xticks([p[0] * xmul for p in data["custom"]])
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.19), ncol=4,
-              fontsize=8, handlelength=1.6, columnspacing=1.2, frameon=False)
-    fig.tight_layout()
-    path = os.path.join(FIG, fname)
-    fig.savefig(path)
+        ax.set_xticks(xs)
+    ax.set_xlabel(xlabel)
+    fig.legend(*ax.get_legend_handles_labels(), ncol=4, loc="upper center", frameon=False, columnspacing=1.6)
+    fig.subplots_adjust(left=.125, right=.95, top=.85, bottom=.185 if i==2 else .215, hspace=.13)
+    fig.savefig(FIG / name, dpi=300)
     plt.close(fig)
-    return path
 
 
-def bar_chart():
-    rows = list(csv.DictReader(open(os.path.join(DATA, "exp4.csv"), encoding="utf-8")))
-    per_mode = defaultdict(list)
-    for r in rows:
-        if r["cost"]:
-            per_mode[r["mode"]].append(float(r["cost"]))
-    modes = ["random", "round_robin", "least_load", "custom"]
-    means = [sum(per_mode[m]) / len(per_mode[m]) for m in modes]
-    fig, ax = plt.subplots(figsize=(6, 4), dpi=160)
-    bars = ax.bar([LABEL[m] for m in modes], means, color=[STYLE[m][1] for m in modes], width=0.6)
-    for b, v in zip(bars, means):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.05, f"{v:.2f}", ha="center", fontsize=10)
-    ax.axhline(4, color="#dc2626", linestyle="--", linewidth=1, label="参考值 4（min(1, 4/C) 达到上限）")
-    ax.set_ylabel("单位成功任务成本（仿真单位 / 个）")
-    ax.set_xlabel("路由策略")
-    ax.set_title("四种策略的单位成功任务成本（H1–H8 共 40 组均值）")
-    ax.set_ylim(0, max(means) + 1)
-    ax.legend(fontsize=9)
-    ax.grid(True, axis="y", alpha=0.3)
-    fig.tight_layout()
-    path = os.path.join(FIG, "fig4_cost_per_success.png")
-    fig.savefig(path)
+def costs():
+    data = records(4)
+    fig, ax = plt.subplots(figsize=(8, 3.35))
+    for y, (mode, color) in enumerate(COLORS.items()):
+        value = mean(float(r["cost"]) for r in data if r["mode"]==mode and r["cost"])
+        ax.barh(y, value, height=.58, color=color)
+        ax.text(value+.08, y, f"{value:.2f}", va="center", weight="bold", fontsize=13)
+    ax.set_yticks(range(4), COLORS.keys())
+    ax.set_xlim(0,6.35)
+    ax.set_ylim(3.55,-.95)
+    ax.set_axisbelow(True)
+    ax.grid(axis="x", color="#DBE4E9")
+    ax.axvline(4, color="#193550", lw=1.6, ls="--")
+    ax.text(4.08,-.62,"评分参考值 4",va="center")
+    ax.set_xlabel("单位成功成本（仿真费用单位 / 个）")
+    fig.subplots_adjust(left=.19,right=.98,top=.99,bottom=.21)
+    fig.savefig(FIG / "fig4_cost_per_success.png", dpi=300)
     plt.close(fig)
-    return path, dict(zip(modes, means))
-
-
-def main():
-    os.makedirs(FIG, exist_ok=True)
-    paths = []
-    paths.append(line_chart("exp1.csv", "scale", ["rate"], "平均到达率（请求 / 秒）", "按时完成率（%）",
-                            "到达率与按时完成率（H1 业务，200 请求，5 个种子均值）",
-                            "fig1_arrival_rate_vs_on_time.png", mean_x="arrival_rate"))
-    paths.append(line_chart("exp2.csv", "nodes", ["raw_latency", "rate"], "节点数量（个）",
-                            "平均服务时延（秒）", "节点数量与平均服务时延（实线为时延，虚线为右轴成功率）",
-                            "fig2_nodes_vs_latency.png", percent=False, extra="按时完成率（%）", xticks=True))
-    paths.append(line_chart("exp3.csv", "ratio", ["rate"], "故障节点比例（%）", "完成率（%）",
-                            "故障节点比例与完成率（第 30 秒下线并保持离线）",
-                            "fig3_failure_ratio_vs_completion.png", xmul=100, xticks=True))
-    p4, means = bar_chart()
-    paths.append(p4)
-    for p in paths:
-        print("已生成", p)
-    print("单位成功成本均值：", {LABEL[k]: round(v, 3) for k, v in means.items()})
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    FIG.mkdir(exist_ok=True)
+    line(1, "scale", "平均到达率（请求 / 秒，对数刻度）", "fig1_arrival_rate_vs_on_time.png")
+    line(2, "nodes", "节点数（个）", "fig2_nodes_vs_latency.png")
+    line(3, "ratio", "故障节点比例（%）", "fig3_failure_ratio_vs_completion.png")
+    costs()
